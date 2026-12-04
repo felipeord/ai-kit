@@ -13,7 +13,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -302,8 +301,8 @@ func runRecipe(ctx context.Context, entry, dir, code, runDir string, env []strin
 	cmd.Env = env
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM) }
+	startGroup(cmd)
+	cmd.Cancel = func() error { return cancelGroup(cmd) }
 	cmd.WaitDelay = waitDelay
 
 	result := runResult{dir: runDir}

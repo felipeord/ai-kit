@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -54,8 +53,8 @@ func (s *session) execute(ctx context.Context, dir string, env []string, stdin [
 	cmd := exec.CommandContext(ctx, path, args...)
 	cmd.Dir = dir
 	cmd.Env = append(append(os.Environ(), env...), "TMPDIR="+s.temp, "GOTMPDIR="+s.temp)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return killGroup(cmd.Process.Pid) }
+	startGroup(cmd)
+	cmd.Cancel = func() error { return cancelGroup(cmd) }
 	cmd.WaitDelay = waitDelay
 	if stdin != nil {
 		cmd.Stdin = bytes.NewReader(stdin)
@@ -66,7 +65,7 @@ func (s *session) execute(ctx context.Context, dir string, env []string, stdin [
 
 	err := cmd.Run()
 	if cmd.Process != nil {
-		killGroup(cmd.Process.Pid)
+		reapGroup(cmd)
 	}
 	result := execution{stdout: stdout.Bytes(), stderr: stderr.Bytes(), err: err, exitCode: -1}
 	result.timedOut = errors.Is(ctx.Err(), context.DeadlineExceeded)
@@ -77,14 +76,6 @@ func (s *session) execute(ctx context.Context, dir string, env []string, stdin [
 		result.exitCode = exit.ExitCode()
 	}
 	return result
-}
-
-func killGroup(leader int) error {
-	err := syscall.Kill(-leader, syscall.SIGKILL)
-	if errors.Is(err, syscall.ESRCH) {
-		return os.ErrProcessDone
-	}
-	return err
 }
 
 func (r execution) failure(name string) string {

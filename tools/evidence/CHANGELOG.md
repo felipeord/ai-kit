@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### `evidence` builds and times out cleanly on Windows
+
+It did not compile there: the scanners ran in a Unix process group (`Setpgid`,
+`syscall.Kill`). That code now lives in per-OS files, unchanged on Unix.
+
+- **On Windows a timeout ends the scanner's process tree** with `taskkill /T /F`, run
+  while `Wait` still holds the scanner's handle, so the id cannot have been reused.
+  If `taskkill` cannot run, the scanner itself is still killed.
+- **No sweep after the run on Windows.** Once `Wait` returns the id may name an
+  unrelated process, and a tree kill by that id could reach it. A child that outlives
+  its scanner is left running. REJECTED: a Job Object, which would cover that case
+  but adds `golang.org/x/sys` to a module that has no dependencies.
+- `cmd/evidence` tests still send Unix signals and run on Unix only.
+
 ### `evidence` reports what one change introduces
 
 `evidence --head DIR --base DIR --diff FILE` prints one JSON report on secrets in
